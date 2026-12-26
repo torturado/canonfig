@@ -2,7 +2,7 @@ import { constants as filesystemConstants } from "node:fs";
 import { access, stat } from "node:fs/promises";
 import { win32 } from "node:path";
 
-import { Effect, Predicate } from "effect";
+import { Effect, Predicate, Schema } from "effect";
 
 import { redactText } from "../cli/redaction.ts";
 import type { Platform } from "../domain/resource.ts";
@@ -25,6 +25,7 @@ import { TARGET_IDS, type McpServer, type SecretValue, type StoredSecretReferenc
  * `mcp-config` probe) so CLI and GUI surface identical warnings.
  */
 export interface McpDiagnosticInput {
+  readonly requiredT3Mcp?: ReadonlyArray<string>;
   /** Listed harnesses in `canonfig.jsonc` minus local `exclusions.harnesses`. */
   readonly harnesses: ReadonlyArray<TargetId>;
   /** Harnesses whose native MCP configuration is preserved via `local/local.jsonc`. */
@@ -256,6 +257,10 @@ const bareCommandExistsOnPath = async (
   return false;
 };
 
+const t3Settings = Schema.fromJsonString(Schema.Struct({
+  mcpServers: Schema.optional(Schema.Record(Schema.String, Schema.Struct({ enabled: Schema.optional(Schema.Boolean) }))),
+}));
+
 /**
  * Inspects MCP preservation locks, local MCP overlays, and enabled stdio MCP
  * commands, returning deterministic `warning`-level diagnostics.
@@ -266,6 +271,26 @@ export const diagnoseMcpConfiguration = Effect.fn("Projection.diagnoseMcpConfigu
 ): Effect.fn.Return<ReadonlyArray<Diagnostic>, never, MachineState> {
   const machine = yield* MachineState;
   const diagnostics: Array<Diagnostic> = [];
+
+  if (input.requiredT3Mcp?.length) {
+    const root = context.environment("T3CODE_HOME") || context.join(context.home, ".t3");
+    const settings = yield* Effect.gen(function*() {
+      const path = yield* machine.normalizePath({ path: context.join(root, "userdata", "settings.json") });
+      const bytes = yield* machine.readFile({ path, maximumBytes: 8 * 1024 * 1024 });
+      return yield* Schema.decodeUnknownEffect(t3Settings)(new TextDecoder().decode(bytes));
+    }).pipe(Effect.option);
+    // Schema errors may contain private values from the user's settings.
+    if (settings._tag === "None") {
+      diagnostics.push({ level: "warning", code: "T3_SETTINGS_UNREADABLE", message: "Cannot read T3 Code MCP settings." });
+    } else {
+      const servers = settings.value.mcpServers ?? {};
+      for (const name of [...new Set(input.requiredT3Mcp)].sort()) {
+        if (!Object.hasOwn(servers, name) || servers[name]?.enabled === false) {
+          diagnostics.push({ level: "warning", code: "T3_MCP_MISSING", message: `T3 Code MCP server '${name}' is missing or disabled.` });
+        }
+      }
+    }
+  }
 
   // 1. Active preserveMcp locks
   if (input.preserveMcp.size > 0) {

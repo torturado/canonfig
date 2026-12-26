@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { Schema } from "effect";
 import { GuiBackupStatus, type GuiBackupRequest } from "../../../src/gui/contract/backup";
-import { BackupSnapshot, retainedSnapshots } from "../../../src/backup/backup.types";
+import { BackupName, BackupSnapshot, retainedSnapshots } from "../../../src/backup/backup.types";
 import type { BackupSlice } from "./workspace-types";
 import { GuiRequestError } from "../gui-client";
 
@@ -66,7 +66,8 @@ function seed(role: "source" | "follower", owner: string) {
 }
 
 /** Each request makes the change `canonfig backup` would, after a short wait for the slower ones. */
-export function useSimulatedBackups(role: "source" | "follower", owner: string): BackupSlice {
+export function useSimulatedBackups(role: "source" | "follower", machineName: string): BackupSlice {
+  const owner = Schema.is(BackupName)(machineName) ? machineName : hexId(machineName, 0);
   const [state, setState] = useState(() => seed(role, owner));
   const [action, setAction] = useState<BackupSlice["action"]>(READY);
   const [listings, setListings] = useState<BackupSlice["listings"]>({});

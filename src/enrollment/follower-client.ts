@@ -1,5 +1,5 @@
 import { FleetPoll, type FleetReport, type MachineHealthReport } from "../domain/fleet-update.ts";
-import { defaultMaximumMetadataBytes } from "../domain/transport-limits.ts";
+import { defaultMaximumBundleBytes, defaultMaximumMetadataBytes } from "../domain/transport-limits.ts";
 import { appliesPublishedRevision } from "../synchronization/run-status.ts";
 import {
   createHash,
@@ -102,7 +102,6 @@ import {
 const decode = Schema.decodeUnknownSync;
 const maximumResponseBytes = 64 * 1024;
 
-const defaultMaximumBundleBytes = 64 * 1024 * 1024;
 const defaultTimeoutMilliseconds = 10_000;
 
 interface PinnedCertificate {

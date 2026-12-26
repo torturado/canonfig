@@ -1,5 +1,6 @@
 import { Schema } from "effect";
 import { TaggedError } from "../domain/tagged-error.ts";
+import { defaultMaximumBundleBytes, defaultMaximumMetadataBytes } from "../domain/transport-limits.ts";
 
 import {
   CertificateFingerprint,
@@ -175,8 +176,8 @@ export const defaultScheduledInvocation = {
   mode: "apply",
   noInput: true,
   timeoutMilliseconds: 10_000,
-  maximumMetadataBytes: 1024 * 1024,
-  maximumBundleBytes: 64 * 1024 * 1024,
+  maximumMetadataBytes: defaultMaximumMetadataBytes,
+  maximumBundleBytes: defaultMaximumBundleBytes,
 } as const;
 
 export class FollowerSynchronizationConfigurationError extends

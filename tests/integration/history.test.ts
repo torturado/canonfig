@@ -22,7 +22,7 @@ const fixture = () => {
   const env = {
     ...process.env, HOME: home, USERPROFILE: home, XDG_CONFIG_HOME: join(home, ".config"),
     XDG_STATE_HOME: join(home, ".state"), XDG_CACHE_HOME: join(home, ".cache"),
-    CANONFIG_LOCAL_CREDENTIAL_ROOT: join(home, "credentials"), CANONFIG_LOG_FILE: join(root, "command.log"),
+    XDG_DATA_HOME: join(home, ".local", "share"), CANONFIG_LOG_FILE: join(root, "command.log"),
     CODEX_HOME: join(home, ".codex"),
   };
   const invoke = (args: string[], expected = 0) => {

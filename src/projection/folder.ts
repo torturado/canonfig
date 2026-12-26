@@ -164,7 +164,10 @@ const ScheduleInput = Schema.String.check(Schema.isPattern(
 export const LOCAL_CATEGORIES = ["instructions", "rules", "skills", "plugins", "agents", "commands", "mcp", "settings"] as const;
 type LocalCategory = (typeof LOCAL_CATEGORIES)[number];
 
+const T3ServerNames = Schema.Array(Schema.String.check(Schema.isPattern(/^[a-z][a-z0-9_-]{0,47}$/u)));
 const LocalConfig = Schema.Struct({
+  sharedAgents: Schema.optional(Schema.Boolean),
+  requiredT3Mcp: Schema.optional(T3ServerNames),
   /** Harness outputs whose machine-owned content survives every sync; see model `appendLocal`. */
   appendLocal: Schema.optional(Schema.Array(Schema.Literals(APPEND_LOCAL_CATEGORIES))),
 });
@@ -239,6 +242,7 @@ const LocalExclusions = Schema.Struct({
 });
 const ShieldPolicy = Schema.Struct({ enabled: Schema.Boolean, hard: Schema.Boolean });
 const LocalJsonc = Schema.Struct({
+  requiredT3Mcp: Schema.optional(T3ServerNames),
   mcp: Schema.optional(McpMap),
   settings: Schema.optional(SettingsMap),
   exclusions: Schema.optional(LocalExclusions),
@@ -959,6 +963,7 @@ export const readMcpDiagnosticInput = async (folder: string): Promise<McpDiagnos
   const harnesses = [...new Set(config?.harnesses ?? [])].filter((harness) => !excluded.has(harness));
   return {
     harnesses,
+    requiredT3Mcp: [...config?.local?.requiredT3Mcp ?? [], ...local?.requiredT3Mcp ?? []],
     preserveMcp: preservedMcpHarnesses(local?.exclusions?.mcp),
     publishedMcp,
     localMcp,
@@ -1171,6 +1176,9 @@ const loadAuthored = async <File extends { readonly executable: boolean }>(
   const folder = source.folder;
   const configPath = join(folder, "canonfig.jsonc");
   const { config, configFile } = await requireFolderConfig(source);
+  if (config.local?.sharedAgents && config.harnesses.length > 0) {
+    throw failure(configPath, "local.sharedAgents requires an empty harnesses list to avoid owning the same paths twice");
+  }
   return {
     config,
     configFile,
@@ -1478,6 +1486,7 @@ const loadFolderSource = async (published: FolderSource): Promise<LoadedFolder> 
   const model: CanonicalModel = {
     folder,
     harnesses: listed.filter((harness) => !excluded.has(harness)),
+    sharedAgents: config.local?.sharedAgents,
     instructions: withLocalInstructions(authored.instructions, localInstructions),
     rules,
     skills,
@@ -1503,6 +1512,7 @@ const loadFolderSource = async (published: FolderSource): Promise<LoadedFolder> 
     backups: localConfig.backups ?? true,
   };
   const mcpDiagnostics: McpDiagnosticInput = {
+    requiredT3Mcp: [...config.local?.requiredT3Mcp ?? [], ...localConfig.requiredT3Mcp ?? []],
     harnesses: model.harnesses,
     preserveMcp: local.preserveMcp,
     publishedMcp: config.mcp ?? {},

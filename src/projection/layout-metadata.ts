@@ -25,7 +25,7 @@ const adapterLayouts = (context: RootContext, model: CanonicalModel) =>
 export function reservedResourcePaths(context: RootContext, model: CanonicalModel, layouts = adapterLayouts(context, model)) {
   return [
     { owner: "the Canonical Folder", path: model.folder },
-    { owner: "the shared agent directory", path: context.join(context.home, ".agents") },
+    ...model.sharedAgents ? [] : [{ owner: "the shared agent directory", path: context.join(context.home, ".agents") }],
     ...layouts.flatMap(({ adapter, layout }) => [
       layout.root,
       ...layout.surfaces.flatMap((surface) => surface.kind === "config"

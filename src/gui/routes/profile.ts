@@ -33,11 +33,11 @@ export const profileRoutes = ({ source, queries, operations }: GuiRouteDependenc
     const location = yield* target;
     const items = yield* readAuthoringItems(location).pipe(Effect.provideService(MachineState, machine), Effect.mapError(commandFailure));
     const configItem = items.find((item) => item.path === "canonfig.jsonc");
-    const config = yield* Effect.try({ try: () => configItem?.files[0] === undefined ? {} : decodeFolderConfig("canonfig.jsonc", new TextDecoder("utf-8", { fatal: true }).decode(configItem.files[0].content)), catch: (error) => new CliCommandFailure({ category: "usage-or-configuration", message: String(error) }) });
+    const config = yield* Effect.try({ try: () => configItem?.files[0] === undefined ? undefined : decodeFolderConfig("canonfig.jsonc", new TextDecoder("utf-8", { fatal: true }).decode(configItem.files[0].content)), catch: (error) => new CliCommandFailure({ category: "usage-or-configuration", message: String(error) }) });
     const context = yield* rootContext((name) => process.env[name]).pipe(Effect.provideService(MachineState, machine), Effect.mapError(commandFailure));
-    const model = emptyModel(location.folder);
+    const model = { ...emptyModel(location.folder), sharedAgents: config?.local?.sharedAgents };
     const { supportedSurfaces, reservedPaths, caseSensitive } = projectionProfileMetadata(context, model);
-    return asJson({ config, supportedSurfaces, reservedPaths, caseSensitive, items: items.map((item) => ({ path: item.path, digest: item.digest, files: item.files.map((file) => ({ path: file.path, base64: Buffer.from(file.content).toString("base64"), executable: file.executable })) })) });
+    return asJson({ config: config ?? {}, supportedSurfaces, reservedPaths, caseSensitive, items: items.map((item) => ({ path: item.path, digest: item.digest, files: item.files.map((file) => ({ path: file.path, base64: Buffer.from(file.content).toString("base64"), executable: file.executable })) })) });
   });
   const skillCall = <A>(run: (location: { root: string; config: string }) => Promise<A>) => target.pipe(
     Effect.flatMap((location) => Effect.tryPromise({

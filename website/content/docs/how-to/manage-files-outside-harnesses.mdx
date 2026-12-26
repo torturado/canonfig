@@ -117,7 +117,11 @@ parser's message, since that message can quote the secret.
 - Every existing folder on the way to a target must be a real directory, not a
   symbolic link or junction, and must stay inside your home directory. The
   sync stops with exit 3 and writes nothing otherwise.
-- A target may not overlap `~/.canonfig/`, `~/.agents/`, or any place a harness
+- With `"harnesses": []` and `"local": { "sharedAgents": true }`, a profile can manage
+  `~/.agents/AGENTS.md`, the `prompts`, `lint` and `tools` directories under `~/.agents/`,
+  individual directories in `~/.agents/skills/` and regular files inside those collections.
+  Point existing client links at this shared directory. Each client reads the same files.
+- Other targets may not overlap `~/.canonfig/`, `~/.agents/`, or any place a harness
   adapter owns or keeps its own state in, such as `~/.codex/` or
   `~/.claude.json`, whether or not that harness is listed. The sync stops with
   exit 2: "resources.`<id>`.target `<target>` overlaps `<path>`, which belongs to

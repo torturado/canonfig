@@ -29,6 +29,41 @@ fallback tasks; an agent's claim never counts as proof of convergence.
 
 [website](https://canonfig.micr.dev) | [documentation](https://canonfig.micr.dev/docs) | [interactive demo](https://canonfig.micr.dev/demo/) | [first sync](https://canonfig.micr.dev/docs/tutorials/first-sync/) | [CLI reference](https://canonfig.micr.dev/docs/reference/cli/)
 
+## Keep existing links to `~/.agents` (optional, fork only)
+
+If Claude and Codex already read the same instructions through links to
+`~/.agents/AGENTS.md`, this fork can update that file once on each machine.
+Use this profile when each client manages its own settings. For native client
+configuration, use the standard adapters described below.
+
+On the Source, put the instructions in `~/.canonfig/files/AGENTS.md`
+and a skill collection in `~/.canonfig/files/skills/team/`. Set
+`~/.canonfig/canonfig.jsonc` to the following profile.
+
+```json
+{
+  "version": 1,
+  "profile": { "id": "shared", "name": "Shared" },
+  "harnesses": [],
+  "local": { "sharedAgents": true, "requiredT3Mcp": ["docs"] },
+  "resources": {
+    "instructions": { "kind": "file", "source": "files/AGENTS.md", "target": "~/.agents/AGENTS.md" },
+    "team": { "kind": "directory", "source": "files/skills/team", "target": "~/.agents/skills/team" }
+  }
+}
+```
+
+Each directory resource owns its whole target by default. Use separate file
+resources for individual files in a skill with local dependencies. Keep local
+collections out of the resource list. Shared profiles require an empty harness
+list, so they also work on machines without client executables on PATH.
+
+`canonfig sync --plan`, `sync --apply` and `doctor` report missing or disabled
+MCP servers in the local T3 Code settings. Omit `requiredT3Mcp` to skip this
+check. Add `{"requiredT3Mcp":["build"]}` to `~/.canonfig/local/local.jsonc`
+for additional machine-specific requirements. T3 Code manages the definitions
+and credentials. The check reads enabled status only and never starts a server.
+
 ## why
 
 every agent harness keeps its own instructions, skills and MCP config in its

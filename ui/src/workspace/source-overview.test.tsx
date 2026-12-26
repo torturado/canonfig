@@ -89,7 +89,10 @@ async function overview(responses: Record<string, unknown>) {
   };
 }
 
-const status = { machineRole: { role: "source" }, lifecycle: {}, tunnel: null };
+const status = {
+  machineRole: { role: "source" }, lifecycle: {}, tunnel: null,
+  shield: { enabled: false, hard: false, scope: "canonical", destination: "/tmp/overview-fixture", projected: [], excludedPlugins: [], note: "" },
+};
 
 it("a live Source that published revisions says so, without claiming machines have them", async () => {
   // The server lists by profile id, then ascending; a profile id the folder used before keeps its older, higher-numbered history.
@@ -134,7 +137,7 @@ it("a live Source whose revisions cannot be read says so instead of guessing", a
 it("renders a persisted receipt and enrollment recovery without an operation ticket", () => {
   const stage = { status: "verified", detail: "Stored verification evidence" };
   const persisted = Schema.decodeUnknownSync(GuiStatus)({
-    machineRole: { role: "follower" }, lifecycle: {}, tunnel: null,
+    ...status, machineRole: { role: "follower" },
     enrollmentLifecycle: "RollbackPending", enrollmentRecovery: "Retry enrollment to finish rollback",
     completionReceipt: {
       revision: "profile:applied-view", run: "run-completed",

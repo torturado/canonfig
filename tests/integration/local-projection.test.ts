@@ -978,6 +978,21 @@ describe("local projection", () => {
     expect(existsSync(skill)).toBe(false);
   });
 
+  it("checks required T3 Code servers without exposing server settings", async () => {
+    const value = fixture([], { local: { requiredT3Mcp: ["docs", "notes"] } });
+    write(join(value.folder, "local", "local.jsonc"), JSON.stringify({ requiredT3Mcp: ["build"] }));
+    const settings = join(value.home, ".t3", "userdata", "settings.json");
+    const data = JSON.stringify({ mcpServers: { docs: { enabled: true }, notes: { enabled: false, value: "private-value" } } });
+    write(settings, data);
+    const result = await sync(value, "apply");
+    const warnings = result.diagnostics?.filter((item) => item.code === "T3_MCP_MISSING");
+    expect(warnings).toHaveLength(2);
+    expect(JSON.stringify(warnings)).toContain("notes");
+    expect(JSON.stringify(warnings)).toContain("build");
+    expect(JSON.stringify(warnings)).not.toContain("private-value");
+    expect(readFileSync(settings, "utf8")).toBe(data);
+  });
+
   it("ignores artifacts in a projected files/ tree and reports unmanaged files", async () => {
     const value = fixture(["claude-code"], {
       resources: { notes: { kind: "directory", target: "~/notes", source: "files/notes" } },

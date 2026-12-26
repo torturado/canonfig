@@ -20,10 +20,14 @@ const fixture = () => {
   const history = join(folder, ".history.git");
   mkdirSync(folder, { recursive: true });
   const env = {
-    ...process.env, HOME: home, USERPROFILE: home, XDG_CONFIG_HOME: join(home, ".config"),
+    PATH: process.env.PATH, NODE_NO_WARNINGS: process.env.NODE_NO_WARNINGS,
+    SystemRoot: process.env.SystemRoot, WINDIR: process.env.WINDIR,
+    ComSpec: process.env.ComSpec, PATHEXT: process.env.PATHEXT,
+    HOME: home, USERPROFILE: home, TMPDIR: root, TEMP: root, TMP: root,
+    APPDATA: join(home, "AppData", "Roaming"), LOCALAPPDATA: join(home, "AppData", "Local"),
+    XDG_CONFIG_HOME: join(home, ".config"),
     XDG_STATE_HOME: join(home, ".state"), XDG_CACHE_HOME: join(home, ".cache"),
-    CANONFIG_LOCAL_CREDENTIAL_ROOT: join(home, "credentials"), CANONFIG_LOG_FILE: join(root, "command.log"),
-    CODEX_HOME: join(home, ".codex"),
+    XDG_DATA_HOME: join(home, ".local", "share"), CANONFIG_LOG_FILE: join(root, "command.log"),
   };
   const invoke = (args: string[], expected = 0) => {
     const result = spawnSync(process.execPath, ["--import", "tsx", resolve("src/runtime/main.ts"), "--json", ...args], {

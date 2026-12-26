@@ -52,7 +52,16 @@ const executeDoctor = (
     {
       cwd: projectRoot,
       encoding: "utf8",
-      env: { ...process.env, ...environment, HOME: home },
+      env: {
+        PATH: process.env.PATH, NODE_NO_WARNINGS: process.env.NODE_NO_WARNINGS,
+        SystemRoot: process.env.SystemRoot, WINDIR: process.env.WINDIR,
+        ComSpec: process.env.ComSpec, PATHEXT: process.env.PATHEXT,
+        HOME: home, USERPROFILE: home, TMPDIR: home, TEMP: home, TMP: home,
+        APPDATA: join(home, "AppData", "Roaming"), LOCALAPPDATA: join(home, "AppData", "Local"),
+        XDG_DATA_HOME: join(home, ".local", "share"), XDG_CONFIG_HOME: join(home, ".config"),
+        XDG_STATE_HOME: join(home, ".local", "state"), XDG_CACHE_HOME: join(home, ".cache"),
+        ...environment,
+      },
       timeout: 60_000,
     },
   );

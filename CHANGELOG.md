@@ -4,6 +4,13 @@ Every Canonfig release, newest first. Each section is the GitHub release notes f
 
 ## Unreleased
 
+### T3 Code and profile sync
+
+- Canonfig detects the active Antigravity CLI bundled with T3 Code under either executable name, `agy` or `antigravity`.
+- Sync and doctor check the T3 Code server names in `local.requiredT3Mcp` and this machine's `requiredT3Mcp` list.
+- The default transfer limit for an encoded revision is now 128 MiB on the Source and Followers. Existing Followers use the new limit when their saved limit is exactly 64 MiB.
+- The demo now accepts machine display names containing spaces when preparing backup history.
+
 ### Shield
 
 - With Shield on, agents can edit synced skills and the global instructions where the harness reads them, and `npx skills add` and `claude mcp add` run normally; the next `canonfig sync --apply` saves what changed.

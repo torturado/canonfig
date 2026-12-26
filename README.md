@@ -29,6 +29,36 @@ fallback tasks; an agent's claim never counts as proof of convergence.
 
 [website](https://canonfig.micr.dev) | [documentation](https://canonfig.micr.dev/docs) | [interactive demo](https://canonfig.micr.dev/demo/) | [first sync](https://canonfig.micr.dev/docs/tutorials/first-sync/) | [CLI reference](https://canonfig.micr.dev/docs/reference/cli/)
 
+## T3 Code support in this fork
+
+Use the native adapters to send one set of instructions and skills to installed
+clients. Put the instructions in `~/.canonfig/AGENTS.md` and each skill in
+`~/.canonfig/skills/<name>/SKILL.md`. The directory must match the name in
+the skill's frontmatter. Put skills from a collection directly under `skills/`.
+Canonfig detects both `agy` and `antigravity` in T3 Code's active release.
+
+This example limits each client to instructions and skills and keeps local
+skills alongside the published ones.
+
+```json
+{
+  "version": 1,
+  "harnesses": ["codex", "claude-code", "antigravity"],
+  "surfaces": {
+    "codex": ["instructions", "skills"],
+    "claude-code": ["instructions", "skills"],
+    "antigravity": ["instructions", "skills"]
+  },
+  "local": { "appendLocal": ["skills"], "requiredT3Mcp": ["docs"] }
+}
+```
+
+`canonfig sync --plan`, `sync --apply` and `doctor` report missing or disabled
+MCP servers in the local T3 Code settings. Omit `requiredT3Mcp` to skip this
+check. Add `{"requiredT3Mcp":["build"]}` to `~/.canonfig/local/local.jsonc`
+for additional machine-specific requirements. T3 Code manages the definitions
+and credentials. The check reads enabled status only and never starts a server.
+
 ## why
 
 every agent harness keeps its own instructions, skills and MCP config in its

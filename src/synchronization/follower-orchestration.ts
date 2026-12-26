@@ -85,6 +85,7 @@ import {
   type FollowerSynchronizationConfiguration,
   type FollowerAgentHarnessConfiguration,
   sourceAnswerTimeout,
+  sourceBundleLimit,
 } from "./follower-sync-config.ts";
 import {
   cleanupAbandonedStagingEntries,
@@ -1023,7 +1024,7 @@ export const applyFollowerSynchronization = Effect.fn(
     cacheDirectory: configuration.cacheDirectory,
     maximumMetadataBytes:
       configuration.scheduledInvocation.maximumMetadataBytes,
-    maximumBundleBytes: configuration.scheduledInvocation.maximumBundleBytes,
+    maximumBundleBytes: sourceBundleLimit(configuration.scheduledInvocation.maximumBundleBytes),
   }).pipe(Effect.provideService(MachineState, machine));
   const appliedResources = yield* repository.loadAppliedResources(
     configuration.follower.id,

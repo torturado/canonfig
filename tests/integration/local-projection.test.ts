@@ -978,39 +978,6 @@ describe("local projection", () => {
     expect(existsSync(skill)).toBe(false);
   });
 
-  it("updates a shared skill through the agents directory and preserves the Claude link", async () => {
-    const value = fixture([], {
-      local: { sharedAgents: true },
-      resources: { team: { kind: "directory", target: "~/.agents/skills/team", source: "files/team" } },
-    });
-    const source = join(value.folder, "files", "team", "docs", "SKILL.md");
-    const shared = join(value.home, ".agents", "skills");
-    const link = join(value.home, ".claude", "skills");
-    mkdirSync(dirname(link), { recursive: true });
-    symlinkSync("../.agents/skills", link);
-    write(join(shared, "private", "SKILL.md"), "Local");
-    write(source, "First");
-    expect((await sync(value, "apply")).outcome).toMatchObject({ outcome: "Converged" });
-    write(source, "Second");
-    expect((await sync(value, "apply")).outcome).toMatchObject({ outcome: "Converged" });
-    expect(readFileSync(join(link, "team", "docs", "SKILL.md"), "utf8")).toBe("Second");
-    expect(readFileSync(join(shared, "private", "SKILL.md"), "utf8")).toBe("Local");
-    expect((await restore(value)).outcome).toMatchObject({ outcome: "Converged" });
-    expect(existsSync(join(shared, "team"))).toBe(false);
-  });
-
-  it.each(["~/.agents", "~/.agents/skills", "~/.agents/secrets.age", "~/.agents/skills/.private"])(
-    "rejects a shared resource taking ownership of %s", async (target) => {
-      const value = fixture([], {
-        local: { sharedAgents: true },
-        resources: { team: { kind: "directory", target, source: "files/team" } },
-      });
-      write(join(value.folder, "files", "team", "SKILL.md"), "Shared");
-      expect((await syncFailure(value)).message).toContain("outside the supported shared agent paths");
-      expect(snapshots(value)).toEqual([]);
-    },
-  );
-
   it("checks required T3 Code servers without exposing server settings", async () => {
     const value = fixture([], { local: { requiredT3Mcp: ["docs", "notes"] } });
     write(join(value.folder, "local", "local.jsonc"), JSON.stringify({ requiredT3Mcp: ["build"] }));

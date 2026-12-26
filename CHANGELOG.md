@@ -4,9 +4,9 @@ Every Canonfig release, newest first. Each section is the GitHub release notes f
 
 ## Unreleased
 
-### Shared agent directories
+### T3 Code and profile sync
 
-- Profiles with an empty harness list can opt into `local.sharedAgents` to manage instructions and individual skill collections under `~/.agents` while keeping client links and private settings in place.
+- Canonfig detects the active Antigravity CLI bundled with T3 Code under either executable name, `agy` or `antigravity`.
 - Sync and doctor check the T3 Code server names in `local.requiredT3Mcp` and this machine's `requiredT3Mcp` list.
 - The default transfer limit for an encoded revision is now 128 MiB on the Source and Followers.
 - The demo now accepts machine display names containing spaces when preparing backup history.

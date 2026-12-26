@@ -166,7 +166,6 @@ type LocalCategory = (typeof LOCAL_CATEGORIES)[number];
 
 const T3ServerNames = Schema.Array(Schema.String.check(Schema.isPattern(/^[a-z][a-z0-9_-]{0,47}$/u)));
 const LocalConfig = Schema.Struct({
-  sharedAgents: Schema.optional(Schema.Boolean),
   requiredT3Mcp: Schema.optional(T3ServerNames),
   /** Harness outputs whose machine-owned content survives every sync; see model `appendLocal`. */
   appendLocal: Schema.optional(Schema.Array(Schema.Literals(APPEND_LOCAL_CATEGORIES))),
@@ -1176,9 +1175,6 @@ const loadAuthored = async <File extends { readonly executable: boolean }>(
   const folder = source.folder;
   const configPath = join(folder, "canonfig.jsonc");
   const { config, configFile } = await requireFolderConfig(source);
-  if (config.local?.sharedAgents && config.harnesses.length > 0) {
-    throw failure(configPath, "local.sharedAgents requires an empty harnesses list to avoid owning the same paths twice");
-  }
   return {
     config,
     configFile,
@@ -1486,7 +1482,6 @@ const loadFolderSource = async (published: FolderSource): Promise<LoadedFolder> 
   const model: CanonicalModel = {
     folder,
     harnesses: listed.filter((harness) => !excluded.has(harness)),
-    sharedAgents: config.local?.sharedAgents,
     instructions: withLocalInstructions(authored.instructions, localInstructions),
     rules,
     skills,

@@ -226,7 +226,7 @@ const projectionOverlap = (platform: RootContext["platform"]) => {
 /**
  * Authored `resources.<id>` as surfaces of the `resources` pseudo-harness.
  * A target resolves under this machine's home directory and must stay clear
- * of the Canonical Folder, reserved shared agent paths, and every place any
+ * of the Canonical Folder, the shared `~/.agents/`, and every place any
  * harness adapter owns or keeps state in (its root, surfaces and never-touch
  * paths), whether or not that harness is listed. Harness configuration is
  * the adapters' alone; a resource cannot reach `~/.codex/auth.json`.
@@ -242,21 +242,6 @@ export const projectResources = (model: CanonicalModel, context: RootContext, co
       const selected = resourceTargetFor(resource.target, context.platform);
       if (selected === undefined) continue;
       const target = paths.join(context.home, ...selected.slice("~/".length).split("/"));
-      // Permit one collection at a time. Never take over the shared root,
-      // its credentials, or the directory containing machine-local skills.
-      if (model.sharedAgents && overlaps(paths.join(context.home, ".agents"), target)) {
-        const instructions = resource.kind === "file" && selected === "~/.agents/AGENTS.md";
-        const skillFile = resource.kind === "file"
-          && /^~\/\.agents\/skills\/[a-zA-Z0-9][a-zA-Z0-9_-]*(?:\/[a-zA-Z0-9_-][a-zA-Z0-9_.-]*)+$/u.test(selected);
-        const collection = resource.kind === "directory"
-          && /^~\/\.agents\/(?:prompts|lint|tools|skills\/[a-zA-Z0-9][a-zA-Z0-9_-]*)$/u.test(selected);
-        if (!instructions && !skillFile && !collection) {
-          return yield* new CanonicalFolderError({
-            path: configPath,
-            message: `resources.${resource.id}.target ${selected} is outside the supported shared agent paths`,
-          });
-        }
-      }
       const clash = reserved.find((entry) => overlaps(entry.path, target));
       if (clash !== undefined) {
         return yield* new CanonicalFolderError({

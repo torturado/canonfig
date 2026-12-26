@@ -189,8 +189,6 @@ export type FolderResource<File = SkillFile> =
   };
 
 export interface CanonicalModel {
-  /** Shared directory resources for machines whose clients link to ~/.agents. */
-  readonly sharedAgents?: boolean | undefined;
   /** Absolute path of the Canonical Folder. */
   readonly folder: string;
   /** Selected harnesses: listed in `canonfig.jsonc`, minus local exclusions. */

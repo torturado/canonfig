@@ -98,7 +98,10 @@ const findT3Antigravity = (context: RootContext) =>
     const bytes = yield* machine.readFile({ path, maximumBytes: 4096 });
     const active = yield* Schema.decodeUnknownEffect(activeRelease)(new TextDecoder().decode(bytes));
     const directory = yield* machine.normalizePath({ path: context.join(root, "versions", active.releaseId) });
-    const executable = yield* machine.findExecutable({ name: "agy", searchPath: [directory] });
+    const executable = yield* machine.findExecutable({ name: "agy", searchPath: [directory] }).pipe(
+      Effect.catchTag("ExecutableNotFoundError", () =>
+        machine.findExecutable({ name: "antigravity", searchPath: [directory] })),
+    );
     return executable.path.absolute;
   }).pipe(Effect.catch(() => Effect.succeed(undefined)));
 

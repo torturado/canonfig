@@ -61,13 +61,13 @@ const fixture = () => {
 };
 
 describe("harness detection", () => {
-  it("projects skills for T3's active Antigravity CLI even when agy is off PATH", async () => {
+  it.each(["agy", "antigravity"])("projects skills for T3's active %s binary off PATH", async (binary) => {
     const value = fixture();
     const tools = join(value.home, ".t3", "tools", "antigravity-acp", `linux-${process.arch}`);
     const releaseId = "a".repeat(64);
     write(join(tools, "active.json"), JSON.stringify({ releaseId }));
     const release = join(tools, "versions", releaseId);
-    install(release, "agy");
+    install(release, binary);
     write(join(value.folder, "canonfig.jsonc"), JSON.stringify({ version: 1, harnesses: ["antigravity"] }));
     const skill = "---\nname: prototype\ndescription: Build a prototype\n---\nBuild it.\n";
     write(join(value.folder, "skills", "prototype", "SKILL.md"), skill);

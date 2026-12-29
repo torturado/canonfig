@@ -39,7 +39,7 @@ import { CredentialStorageError } from "../machine/machine-state.errors.ts";
 import { MachineState } from "../machine/machine-state.service.ts";
 import { exportFolder } from "../projection/archive.ts";
 import { localPreservation } from "../projection/authoring.ts";
-import { authoredEntries } from "../projection/folder.ts";
+import { authoredEntries, readLocalConfig } from "../projection/folder.ts";
 import {
   folderOf,
   harnessesLocal,
@@ -1322,6 +1322,15 @@ export const makeFollowerCommands = (
                 if (!pending && !retry) return "no pending Shield imports";
                 // Admission may finish before a later step (e.g. backup scheduling) fails.
                 retry = true;
+              } else {
+                const config = yield* Effect.tryPromise({
+                  try: () => readLocalConfig(stateDirectory),
+                  catch: error => new CliCommandFailure({ category: "usage-or-configuration", message: String(error) }),
+                });
+                const paths = config?.syncAgentSkills
+                  ? [join((yield* mapFailure(machine.userDirectories())).home.absolute, ".agents", "skills")]
+                  : [];
+                arm?.(paths);
               }
               yield* service.synchronize({ mode: "apply", noInput: true, expectedFollower: mode?.follower });
               retry = false;

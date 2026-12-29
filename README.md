@@ -59,6 +59,17 @@ check. Add `{"requiredT3Mcp":["build"]}` to `~/.canonfig/local/local.jsonc`
 for additional machine-specific requirements. T3 Code manages the definitions
 and credentials. The check reads enabled status only and never starts a server.
 
+To edit skills directly in `~/.agents/skills` on a Source or standalone machine,
+set `"syncAgentSkills": true` in `~/.canonfig/local/local.jsonc`. With a shared
+skills harness such as Codex selected and installed, `canonfig sync --plan`
+previews the edits and `canonfig watch` applies them automatically. New skills
+go into `~/.canonfig/skills` as unpublished changes. Include `skills` in
+`local.appendLocal` to keep linked skills, Git checkouts and installs with
+`node_modules` local. Use `exclusions.skills` for private installs. Canonfig
+replaces installer links to an imported shared skill in other selected
+harnesses with managed copies. Conflicting edits to a file stop sync for review.
+Delete a managed skill from the Canonical Folder to remove it everywhere.
+
 ## why
 
 every agent harness keeps its own instructions, skills and MCP config in its

@@ -199,6 +199,41 @@ describe.skipIf(process.platform === "win32")("watchFolder", () => {
     expect(reported).toHaveLength(4);
   });
 
+  it("watches shared skills alongside the Canonical Folder and can stop watching them", async () => {
+    const home = await temporary();
+    const folder = join(home, ".canonfig");
+    const skills = join(home, ".agents", "skills");
+    await mkdir(folder);
+    const passes = countingPass();
+    const abort = new AbortController();
+    let enabled = true;
+    const startup = passes.next();
+    const running = watchFolder(folder, arm => {
+      arm?.(enabled ? [skills] : []);
+      return passes.pass();
+    }, () => undefined, abort.signal, 50);
+    try {
+      await startup;
+      const installed = passes.next();
+      await mkdir(join(skills, "deploy"), { recursive: true });
+      await writeFile(join(skills, "deploy", "SKILL.md"), "first");
+      await installed;
+      const edited = passes.next();
+      await writeFile(join(skills, "deploy", "SKILL.md"), "updated");
+      await edited;
+      enabled = false;
+      const disabled = passes.next();
+      await writeFile(join(folder, "AGENTS.md"), "instructions");
+      await disabled;
+      await writeFile(join(skills, "deploy", "SKILL.md"), "local");
+      await settle();
+      expect(passes.count()).toBe(4);
+    } finally {
+      abort.abort();
+      await running;
+    }
+  });
+
   it("runs one pass after a change made during a pass, never two at once", async () => {
     const folder = await temporary();
     await mkdir(join(folder, "rules"));

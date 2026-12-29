@@ -134,7 +134,8 @@ const watchInstallPaths = (changed: (path: string) => void, fail: (error: Error)
  * recursive watcher on the whole folder would also register every snapshot
  * under `.backups/`, which can exhaust the Linux inotify watch limit.
  *
- * With `installs`, `pass` also gets the paths that changed since the last pass
+ * A Source can arm additional paths alongside the folder. On a Follower,
+ * `installs` replaces folder watching. The pass gets paths changed since the last pass
  * began, or undefined at start and on a retry, when it must check everything.
  * It returns undefined when those changes needed no check, which reports nothing.
  */
@@ -165,7 +166,7 @@ export const watchFolder = (
       signal.removeEventListener("abort", onAbort);
       clearTimeout(timer);
       timer = undefined;
-      native?.close();
+      native.close();
       top?.close();
       for (const watcher of directories.values()) watcher.close();
       directories.clear();
@@ -191,7 +192,7 @@ export const watchFolder = (
       retried = false;
       schedule(quietMilliseconds);
     };
-    const native = installs && watchInstallPaths((path) => {
+    const native = watchInstallPaths((path) => {
       changes.add(path);
       changed();
     }, fail);
@@ -206,7 +207,7 @@ export const watchFolder = (
       changes = new Set();
       let result: WatchPass | undefined;
       try {
-        inflight = pass(native ? paths => { if (!stopped) native.arm(paths); } : undefined, seen);
+        inflight = pass(paths => { if (!stopped) native.arm(paths); }, seen);
         result = await inflight;
       } catch (error) {
         fail(error instanceof Error ? error : new Error(String(error)));
@@ -265,7 +266,7 @@ export const watchFolder = (
       return;
     }
     try {
-      if (native && installs) native.arm(installs);
+      if (installs) native.arm(installs);
       else top = watch(folder, (_event, filename) => {
         // Some platforms omit the name; treat that as a change to everything.
         if (filename === null) {
@@ -278,7 +279,7 @@ export const watchFolder = (
         changed();
       });
       top?.on("error", fail);
-      if (!native) for (const name of WATCHED_ENTRIES) watchDirectory(name);
+      if (!installs) for (const name of WATCHED_ENTRIES) watchDirectory(name);
       if (stopped) return;
     } catch (error) {
       fail(error instanceof Error ? error : new Error(String(error)));
@@ -286,7 +287,7 @@ export const watchFolder = (
     }
     signal.addEventListener("abort", onAbort, { once: true });
     // Catch up on whatever changed while nothing was watching.
-    schedule(native ? quietMilliseconds : 0);
+    schedule(installs ? quietMilliseconds : 0);
   });
 
 const watchServiceName: NativeServiceName = {

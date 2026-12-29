@@ -36,7 +36,7 @@ import { adapterFor } from "./adapters/index.ts";
 import { CanonicalFolderError, holdsEntries, loadCanonicalFolder, readSelectedAuthoredFiles, type FolderFile, type LoadedFolder } from "./folder.ts";
 import { previewAuthoringItems, readAuthoringSnapshot, recordedAuthoringFiles, writeAuthoringItemsLocked, type AuthoringTarget } from "./authoring.ts";
 import type { RootContext } from "./harness.ts";
-import { captureSourceEdits, checkSkillLinks, editedInstructions, editedSkills, removeSkillLinks } from "./local-change-capture.ts";
+import { captureSourceEdits, checkSkillLinks, editedAgentSkills, editedInstructions, editedSkills, removeSkillLinks } from "./local-change-capture.ts";
 import type { TargetId } from "./model.ts";
 import { prepareShield } from "./shield-ingest.ts";
 import { homeRelative, recordShieldLog } from "./shield-log.ts";
@@ -463,11 +463,24 @@ const captureEdits = Effect.fn("LocalProjection.captureEdits")(function*(
   applied: ReadonlyArray<AppliedResourceRecord>,
   installed: ReadonlySet<TargetId>,
 ) {
-  if (!loaded.local.shield?.enabled) return undefined;
+  const shield = loaded.local.shield?.enabled;
+  const layouts = loaded.local.syncAgentSkills && !shield ? loaded.model.harnesses
+    .filter(id => installed.has(id) && (loaded.model.surfaces[id]?.includes("skills") ?? true))
+    .map(id => adapterFor(id).layout(context, loaded.model)) : [];
+  if (!shield && !layouts.some(layout => layout.sharedSkills)) return undefined;
+  const privateRoots = layouts.flatMap(layout => layout.surfaces
+    .filter(surface => surface.id === "skills" && surface.kind === "directory")
+    .map(surface => surface.target));
   const folder = loaded.model.folder;
   const records = releaseExcludedSkillRecords(applied, loaded.local.excludeSkills);
   const active = activeHarnessRecords(records, loaded.model, context, installed);
-  const [{ skills, links }, instructions] = yield* Effect.promise(() => Promise.all([editedSkills(active, context, loaded.local.excludeSkills), editedInstructions(active, context.platform)]));
+  const [{ skills, links }, instructions] = yield* Effect.tryPromise({
+    try: () => Promise.all([
+      shield ? editedSkills(active, context, loaded.local.excludeSkills) : editedAgentSkills(active, context, loaded, privateRoots),
+      shield ? editedInstructions(active, context.platform) : [],
+    ]),
+    catch: (error) => new CanonicalFolderError({ path: folder, message: String(error) }),
+  });
   if (skills.length === 0 && links.length === 0 && instructions.length === 0) return undefined;
   const rendered = instructions.length === 0 ? new Map<ResourceId, Uint8Array>()
     : yield* renderedFiles(loaded, context, takeovers, records, installed, "canonical");

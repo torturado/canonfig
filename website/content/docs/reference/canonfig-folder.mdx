@@ -472,6 +472,7 @@ takes these keys:
 | --- | --- | --- |
 | `mcp` | object: name to [MCP server](#mcp-servers) | MCP servers only this machine adds. |
 | `settings` | object: harness id to object of key path to value | Settings keys only this machine adds. |
+| `syncAgentSkills` | boolean | On a Source or standalone machine, watch and sync new and edited skills from `~/.agents/skills` when an installed harness uses shared skills. Defaults to `false`. With Shield off, linked, excluded and incomplete installs stay local under `appendLocal`. Remove managed skills from the Canonical Folder. |
 | `exclusions` | object: `{ harnesses?, resources?, skills?, mcp? }` | Machine-local exclusions. `harnesses`: harness ids never projected on this machine (`canonfig harnesses exclude` and `canonfig restore` edit it). `resources`: authored resource ids never projected (`canonfig restore` adds resources it gives back). `skills`: skill directories kept local in every harness (requires Source `local.appendLocal` to include `skills`; use `canonfig local skills list`, `add <name>`, or `remove <name>`). `mcp`: `true` or a non-empty array of harness ids whose native MCP configuration stays outside projection (use `canonfig local mcp status`, `preserve`, or `project`). |
 | `backups` | boolean | `false` turns harness takeover snapshots off on this machine; `canonfig import --replace` still snapshots the folder entries it replaces. Default `true`. |
 

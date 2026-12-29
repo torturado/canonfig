@@ -399,6 +399,66 @@ describe("local projection", () => {
     expect(appliedRecord(value, "harness:claude-code:mcp")).toBeUndefined();
   });
 
+  it("syncs new and edited agent skills to Antigravity only when opted in, leaving local installs alone", async () => {
+    const value = fixture(["codex", "antigravity"], {
+      local: { appendLocal: ["skills"] },
+      surfaces: { codex: ["skills"], antigravity: ["skills"] },
+    });
+    const agents = join(value.home, ".agents", "skills");
+    const gemini = join(value.home, ".gemini", "config", "skills");
+    const canonical = join(value.folder, "skills");
+    const script = join("deploy", "scripts", "run.sh");
+    const fresh = join("fresh", "SKILL.md");
+    const manifest = "---\nname: fresh\ndescription: New skill\n---\n";
+    await sync(value, "apply");
+    write(join(agents, fresh), manifest);
+    await sync(value, "apply");
+    expect(existsSync(join(canonical, fresh))).toBe(false);
+    write(join(agents, script), "#!/bin/sh\necho updated\n", 0o755);
+    // Installers can link the new shared skill into a private harness in the same operation.
+    symlinkSync(join(agents, "fresh"), join(gemini, "fresh"), "junction");
+    write(join(agents, "private", "SKILL.md"), manifest.replace("fresh", "private"));
+    write(join(agents, "partial", "SKILL.md"), "installing");
+    write(join(agents, "deps", "SKILL.md"), manifest.replace("fresh", "deps"));
+    write(join(agents, "deps", "node_modules", "package", "index.js"), "dependency");
+    write(join(value.home, "external", "SKILL.md"), manifest.replace("fresh", "linked"));
+    symlinkSync(join(value.home, "external"), join(agents, "linked"), "junction");
+    write(join(value.folder, "local", "local.jsonc"), JSON.stringify({
+      syncAgentSkills: true, exclusions: { skills: ["private"] },
+    }));
+    await sync(value, "plan");
+    expect(existsSync(join(canonical, fresh))).toBe(false);
+    expect((await sync(value, "apply")).outcome).toMatchObject({ outcome: "Converged" });
+    for (const root of [canonical, gemini]) {
+      expect(readFileSync(join(root, fresh), "utf8")).toBe(manifest);
+      expect(readFileSync(join(root, script), "utf8")).toContain("echo updated");
+      expect(readdirSync(root).sort()).toEqual(["deploy", "fresh"]);
+    }
+    expect((await sync(value, "plan")).plan.actions.every(action => action.kind === "no-op")).toBe(true);
+    write(join(agents, script), "local");
+    write(join(canonical, script), "canonical");
+    expect((await sync(value, "apply")).outcome).toMatchObject({ outcome: "FollowerDrift" });
+    expect(readFileSync(join(agents, script), "utf8")).toBe("local");
+    expect(readFileSync(join(canonical, script), "utf8")).toBe("canonical");
+  });
+
+  it("adopts the first shared skill with append-local enabled and restores it after a native deletion", async () => {
+    const value = fixture(["codex", "antigravity"], {
+      local: { appendLocal: ["skills"] },
+      surfaces: { codex: ["skills"], antigravity: ["skills"] },
+    });
+    rmSync(join(value.folder, "skills"), { recursive: true });
+    write(join(value.folder, "local", "local.jsonc"), '{"syncAgentSkills":true}');
+    const shared = join(value.home, ".agents", "skills", "first");
+    const manifest = "---\nname: first\ndescription: First skill\n---\n";
+    write(join(shared, "SKILL.md"), manifest);
+    expect((await sync(value, "apply")).outcome).toMatchObject({ outcome: "Converged" });
+    expect(readFileSync(join(value.home, ".gemini", "config", "skills", "first", "SKILL.md"), "utf8")).toBe(manifest);
+    rmSync(shared, { recursive: true });
+    expect((await sync(value, "apply")).outcome).toMatchObject({ outcome: "Converged" });
+    expect(readFileSync(join(shared, "SKILL.md"), "utf8")).toBe(manifest);
+  });
+
   it("writes no shared skills when no harness that reads them gets skills", async () => {
     const value = fixture(["codex"], { surfaces: { codex: ["instructions", "mcp"] } });
     expect((await sync(value, "apply")).outcome).toMatchObject({ outcome: "Converged" });

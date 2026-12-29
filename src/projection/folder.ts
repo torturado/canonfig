@@ -241,6 +241,7 @@ const LocalExclusions = Schema.Struct({
 });
 const ShieldPolicy = Schema.Struct({ enabled: Schema.Boolean, hard: Schema.Boolean });
 const LocalJsonc = Schema.Struct({
+  syncAgentSkills: Schema.optional(Schema.Boolean),
   requiredT3Mcp: Schema.optional(T3ServerNames),
   mcp: Schema.optional(McpMap),
   settings: Schema.optional(SettingsMap),
@@ -278,6 +279,8 @@ export interface ShadowedLocalItem {
 
 /** Machine-local policy from `local/local.jsonc`. */
 export interface LocalPolicy {
+  /** Capture changes in the shared skills directory on the machine that owns the folder. */
+  readonly syncAgentSkills?: boolean | undefined;
   /** Harnesses this machine never projects, even when listed. */
   readonly excludeHarnesses: ReadonlyArray<TargetId>;
   /** Authored resources this machine never projects. */
@@ -975,6 +978,10 @@ export const readMcpDiagnosticInput = async (folder: string): Promise<McpDiagnos
 export const readFolderConfig = (folder: string): Promise<FolderConfig | undefined> =>
   readJsonc(diskSource(folder), join(folder, "canonfig.jsonc"), CanonfigJsonc);
 
+/** Read the machine's watch policy without loading the entire skill collection. */
+export const readLocalConfig = (folder: string) =>
+  readJsonc(diskSource(folder), join(folder, "local", "local.jsonc"), LocalJsonc);
+
 /** Decode `canonfig.jsonc` text, for a caller that edits the file and checks the result. */
 export const decodeFolderConfig = (path: string, text: string): FolderConfig => decodeJsonc(path, text, CanonfigJsonc);
 
@@ -1498,6 +1505,7 @@ const loadFolderSource = async (published: FolderSource): Promise<LoadedFolder> 
     resources: authored.resources.filter((resource) => !excludedResources.has(resource.id)),
   };
   const local: LocalPolicy = {
+    syncAgentSkills: localConfig.syncAgentSkills,
     shield: localConfig.shield,
     excludeHarnesses: exclusions?.harnesses ?? [],
     excludeResources: [...excludedResources].sort(),

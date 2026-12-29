@@ -4,13 +4,13 @@ import { join } from "node:path";
 import { Effect, Schema } from "effect";
 import { diffIndices } from "node-diff3";
 
-import { ContentDigest, parseSurfaceResourceId, resourcesOwner, type ResourceId } from "../domain/brand.ts";
+import { ContentDigest, parseSurfaceResourceId, resourcesOwner, surfaceResourceId, type ResourceId } from "../domain/brand.ts";
 import { isRuntimeArtifact } from "../domain/runtime-artifacts.ts";
 import type { AppliedResourceRecord, ObservedResourceState } from "../domain/synchronization.ts";
 import { parseTextComposition } from "../domain/text-composition.ts";
 import { asJson, canonicalJson, directoryEntriesDigest, sha256BytesHex, sha256Hex } from "../profile/profile-codec.ts";
-import { itemFrom, type AuthoringChange } from "./authoring.ts";
-import { CanonicalFolderError, diskSource, loadsFor, readItemFiles, readLocalChange, type FolderFile, type FolderSource, type LoadedFolder } from "./folder.ts";
+import { itemFrom, maximumAuthoringBytes, type AuthoringChange } from "./authoring.ts";
+import { CanonicalFolderError, diskSource, keptLocalSkillName, loadsFor, readItemFiles, readLocalChange, type FolderFile, type FolderSource, type LoadedFolder } from "./folder.ts";
 import type { RootContext } from "./harness.ts";
 import { mergeChange, mergeText, sameFiles, storedFiles, type ItemFiles, type LocalChange } from "./local-changes.ts";
 
@@ -42,6 +42,8 @@ export interface SkillLink {
   readonly path: string;
   readonly target: string;
   readonly digest: string;
+  /** Recheck a shared install with the same limits used to read it. */
+  readonly agentBudget?: number;
 }
 
 /** Text and files this sync has read and stored, so the planner may write over them. */
@@ -79,11 +81,13 @@ const instructionsOf = (text: string | undefined): ItemFiles =>
  * leaves the skill as drift. Every sync reads every projected skill here, so this reads them side by side and skips
  * the folder reader's per-file containment check: nothing below a real directory without links can lead outside it.
  */
-const readProjectedSkill = async (directory: string): Promise<ItemFiles | undefined> => {
+const readProjectedSkill = async (directory: string, agentBudget?: number): Promise<ItemFiles | undefined> => {
   const paths: Array<string> = [];
   const list = async (prefix: string): Promise<void> => {
     for (const entry of await readdir(join(directory, prefix), { withFileTypes: true })) {
       const path = `${prefix}${entry.name}`;
+      // An installer checkout or dependency tree must stay local as a whole.
+      if (agentBudget !== undefined && (entry.name === ".git" || entry.name === "node_modules")) throw new Error(`${path} is local`);
       if (isRuntimeArtifact(entry.name, entry.isDirectory() ? "directory" : entry.isFile() ? "regular" : "special")) continue;
       if (entry.isDirectory()) await list(`${path}/`);
       else if (entry.isFile() && paths.length < maximumEditedFiles) paths.push(path);
@@ -95,7 +99,8 @@ const readProjectedSkill = async (directory: string): Promise<ItemFiles | undefi
     await list("");
     const statuses = await Promise.all(paths.map((path) => lstat(join(directory, path))));
     // Checked before any content is read, so a huge skill costs no memory.
-    if (statuses.reduce((total, { size }) => total + size, 0) > maximumEditedBytes) return undefined;
+    if (statuses.some(status => !status.isFile())) return undefined;
+    if (statuses.reduce((total, { size }) => total + size, 0) > (agentBudget ?? maximumEditedBytes)) return undefined;
     return new Map(await Promise.all(paths.map(async (path, index) =>
       [path, { content: await readFile(join(directory, path)), executable: (statuses[index]!.mode & 0o100) !== 0 }] as const)));
   } catch {
@@ -108,6 +113,10 @@ const digestsOf = (files: ItemFiles): ReadonlyMap<string, string> =>
 
 const sameDigests = (left: ReadonlyMap<string, string>, right: ReadonlyMap<string, RecordedFile>): boolean =>
   left.size === right.size && [...left].every(([path, digest]) => right.get(path)?.digest === digest);
+
+const matchesRecorded = (files: ItemFiles, recorded: ReadonlyMap<string, RecordedFile>, platform: RootContext["platform"]) =>
+  (platform === "windows" || [...files].every(([path, file]) => file.executable === recorded.get(path)?.executable))
+  && sameDigests(digestsOf(files), recorded);
 
 /** The regular files a directory record owns, by skill. */
 const recordedSkills = (record: Extract<AppliedResourceRecord, { readonly ownership: "DirectoryEntries" }>, wholeSurface: boolean) => {
@@ -237,6 +246,8 @@ export interface EditedSkill {
   readonly recorded: ReadonlyMap<string, RecordedFile>;
   /** Set when an installer put a link here. The files are the ones it leads to. */
   readonly link: SkillLink | undefined;
+  /** Private harness links to the shared copy, replaced only after this edit is stored. */
+  readonly aliases?: ReadonlyArray<SkillLink>;
 }
 
 /**
@@ -260,7 +271,7 @@ const filesDigest = (files: ItemFiles): string =>
 export const checkSkillLinks = (links: ReadonlyArray<SkillLink>) => Effect.forEach(links, (link) => Effect.tryPromise({
   try: async () => {
     const isLink = (await lstat(link.path)).isSymbolicLink() && await realpath(link.path) === link.target;
-    const files = isLink ? await readProjectedSkill(link.target) : undefined;
+    const files = isLink ? await readProjectedSkill(link.target, link.agentBudget) : undefined;
     if (files === undefined || filesDigest(files) !== link.digest) throw new Error("it no longer holds what sync read");
   },
   catch: (error) => new CanonicalFolderError({ path: link.path, message: `changed while sync was running; run sync again (${String(error)})` }),
@@ -298,8 +309,7 @@ export const editedSkills = async (applied: ReadonlyArray<AppliedResourceRecord>
         // A skill that is gone entirely is put back by the planner.
         if (files === undefined || files.size === 0) return undefined;
         const link = target === undefined ? undefined : { path: directory, target, digest: filesDigest(files) };
-        const sameBits = context.platform === "windows" || [...files].every(([path, file]) => file.executable === recorded.get(path)?.executable);
-        if (sameBits && sameDigests(digestsOf(files), recorded)) {
+        if (matchesRecorded(files, recorded, context.platform)) {
           if (link !== undefined) links.push(link);
           return undefined;
         }
@@ -309,6 +319,63 @@ export const editedSkills = async (applied: ReadonlyArray<AppliedResourceRecord>
     }
   }
   return { skills: edited, links };
+};
+
+/** Only shared skills participate in this opt-in. Never follow a machine's local skill links. */
+export const editedAgentSkills = async (
+  applied: ReadonlyArray<AppliedResourceRecord>,
+  context: RootContext,
+  loaded: LoadedFolder,
+  privateRoots: ReadonlyArray<string>,
+) => {
+  const root = join(context.home, ".agents", "skills");
+  const resource = surfaceResourceId("agents", "skills");
+  const record = applied.find(entry => entry.resource === resource && entry.target === root);
+  const resolved = await realpath(root).catch((error: NodeJS.ErrnoException) => {
+    if (error.code === "ENOENT") return undefined;
+    throw error;
+  });
+  if (!resolved) return { skills: [], links: [] };
+  if (resolved !== join(await realpath(context.home), ".agents", "skills")) {
+    throw new Error(`${root} must be a real directory`);
+  }
+  const skills: EditedSkill[] = [];
+  const links: SkillLink[] = [];
+  const linked = new Map<string, string[]>();
+  for (const directory of new Set(privateRoots)) {
+    if (await realpath(directory).catch(() => undefined) !== directory) continue;
+    for (const entry of await readdir(directory, { withFileTypes: true })) {
+      if (entry.isSymbolicLink()) linked.set(entry.name, [...linked.get(entry.name) ?? [], join(directory, entry.name)]);
+    }
+  }
+  const known = record?.ownership === "DirectoryEntries" ? recordedSkills(record, false) : undefined;
+  // A single managed skill can exceed Shield's per-install limit. Bound the total retained by this pass.
+  let remaining = maximumAuthoringBytes;
+  const entries = await readdir(root, { withFileTypes: true });
+  for (const entry of entries) {
+    const name = entry.name;
+    if (!entry.isDirectory() || !keptLocalSkillName.test(name) || loaded.local.excludeSkills.includes(name)) continue;
+    const recorded = known?.get(name);
+    const files = await readProjectedSkill(join(root, name), remaining);
+    if (!files || !loadsFor(`skills/${name}`)(files)) continue;
+    const aliases: SkillLink[] = [];
+    for (const path of linked.get(name) ?? []) {
+      const target = await linkedCopy(path, name, context);
+      if (target) aliases.push({ path, target, digest: filesDigest(files), agentBudget: remaining });
+    }
+    if (recorded && matchesRecorded(files, recorded, context.platform)) {
+      links.push(...aliases);
+      continue;
+    }
+    if (!recorded) {
+      // An untracked directory has no common base with an independently authored skill.
+      const authored = loaded.model.skills.find(skill => skill.name === name);
+      if (authored && !sameFiles(files, new Map(authored.files.map(file => [file.path, file])))) continue;
+    }
+    for (const file of files.values()) remaining -= file.content.byteLength;
+    skills.push({ record: resource, name, key: name, files, recorded: recorded ?? new Map(), link: undefined, aliases });
+  }
+  return { skills, links };
 };
 
 /** The projected instruction files that no longer hold what Canonfig wrote. */
@@ -352,6 +419,7 @@ const mergeCopies = (base: ItemFiles, versions: ReadonlyArray<ItemFiles>, loads:
  * instead, and the planner puts the skill back like any other that is missing.
  */
 const markStored = (stored: Map<ResourceId, StoredEdit>, links: Array<SkillLink>, copy: EditedSkill, platform: CaptureInput["platform"]): void => {
+  if (copy.aliases) links.push(...copy.aliases);
   if (copy.link !== undefined) {
     links.push(copy.link);
     return;
@@ -563,10 +631,10 @@ export const captureSourceEdits = async (input: Omit<CaptureInput, "previous" | 
   for (const name of new Set(input.skills.map((copy) => copy.name))) {
     const item = `skills/${name}`;
     const skill = input.loaded.model.skills.find((candidate) => candidate.name === name);
-    // Generated skills, such as a translated command, have no folder of their own to change.
-    if (skill === undefined || changed.has(item)) continue;
-    const folder: ItemFiles = new Map(skill.files.map((file) => [file.path, file]));
     const copies = input.skills.filter((copy) => copy.name === name);
+    // Generated skills, such as a translated command, have no folder of their own to change.
+    if (changed.has(item) || (!skill && copies.some(copy => copy.recorded.size > 0))) continue;
+    const folder: ItemFiles = new Map(skill?.files.map((file) => [file.path, file]));
     const versions = copies.map((copy) => ontoFolder(copy, folder, input.platform === "windows"));
     const files = versions.every((version) => version !== undefined) ? mergeCopies(folder, versions, loadsFor(item)) : undefined;
     if (files === undefined) continue;

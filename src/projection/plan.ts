@@ -14,6 +14,7 @@ import type { PublishedResource, VerificationInput } from "../domain/profile.ts"
 import type { ApplyPolicy } from "../domain/resource.ts";
 import { ConfigValue } from "../domain/resource.ts";
 import {
+  createAppliedResourceRecord,
   localProjectionFollower,
   type AppliedResourceRecord,
   type ObservedResourceState,
@@ -772,6 +773,24 @@ export const planBuilt = (input: PlanBuiltInput) =>
         input.sourceRevision === undefined ? `local:${digest}` : `${input.sourceRevision}:view:${digest}`,
       ),
     };
+    // On the first shared skill there is no previous record. Start the planner's
+    // comparison with zero owned entries and acknowledge only the bytes captured
+    // from this directory. The executor still takes a normal first snapshot.
+    const shared = surfaceResourceId(sharedSkillsOwner, "skills");
+    if (input.storedEdits?.has(shared) && !appliedById.has(shared)) {
+      const current = observations.find(entry => entry.resource === shared)?.observed;
+      const item = input.built.find(entry => entry.resource.id === shared);
+      if (!item || item.entry.desired.kind !== "directory" || current?.state !== "directory") {
+        return yield* new SynchronizationPlanChangedError({});
+      }
+      const baseline = createAppliedResourceRecord({
+        resource: item.resource, revision: revision.id, appliedAt: new Date().toISOString(),
+        desired: { ...item.entry.desired, mode: current.mode }, digest: directoryEntriesDigest([]), ownedFiles: [],
+      });
+      const known = baseline && acknowledgeStored(baseline, current, input.storedEdits);
+      if (!known) return yield* new SynchronizationPlanChangedError({});
+      acknowledged.set(shared, known);
+    }
     const plan = yield* planSynchronization({
       revision: { ...revision, removedResources: [...removedResources, ...input.removeTargets ?? []] },
       removeTargets: input.removeTargets,

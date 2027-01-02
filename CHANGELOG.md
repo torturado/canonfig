@@ -9,7 +9,8 @@ Every Canonfig release, newest first. Each section is the GitHub release notes f
 - Set `syncAgentSkills` to `true` in `~/.canonfig/local/local.jsonc` to have `canonfig watch` save new and edited skills from `~/.agents/skills` and update the other selected harnesses.
 - Canonfig detects the active Antigravity CLI bundled with T3 Code under either executable name, `agy` or `antigravity`.
 - Sync and doctor check the T3 Code server names in `local.requiredT3Mcp` and this machine's `requiredT3Mcp` list.
-- The default transfer limit for an encoded revision is now 128 MiB on the Source and Followers. Existing Followers use the new limit when their saved limit is exactly 64 MiB.
+- With `syncAgentSkills` enabled, Canonfig now imports shared skills with up to 4,096 files and accepts up to 192 MiB of authoring content across the folder.
+- The Source and Followers now transfer encoded revisions up to 256 MiB by default, including on Followers enrolled with the previous 64 or 128 MiB defaults.
 - The demo now accepts machine display names containing spaces when preparing backup history.
 
 ### Shield

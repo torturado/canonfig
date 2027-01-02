@@ -50,7 +50,7 @@ export interface AuthoringConfigEdit {
 }
 
 /** Total authored bytes, including canonical and local files, that the shared reader admits. */
-export const maximumAuthoringBytes = 128 * 1024 * 1024;
+export const maximumAuthoringBytes = 192 * 1024 * 1024;
 const digest = (content: Uint8Array) => createHash("sha256").update(content).digest("hex");
 const validPath = (path: string) => path.length > 0 && !path.includes("\\") && !path.includes("\0") &&
   path.split("/").every((part) => part !== "" && part !== "." && part !== "..");

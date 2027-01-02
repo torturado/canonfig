@@ -181,9 +181,9 @@ export const defaultScheduledInvocation = {
 } as const;
 
 // Enrollment persisted the old default as a number, with no separate override flag.
-const previousDefaultBundleBytes = 64 * 1024 * 1024;
+const previousDefaultBundleBytes = [64 * 1024 * 1024, 128 * 1024 * 1024];
 export const sourceBundleLimit = (savedBytes: number): number =>
-  savedBytes === previousDefaultBundleBytes ? defaultMaximumBundleBytes : savedBytes;
+  previousDefaultBundleBytes.includes(savedBytes) ? defaultMaximumBundleBytes : savedBytes;
 
 export class FollowerSynchronizationConfigurationError extends
   TaggedError<FollowerSynchronizationConfigurationError>()(

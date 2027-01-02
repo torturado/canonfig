@@ -452,11 +452,14 @@ describe("local projection", () => {
     const shared = join(value.home, ".agents", "skills", "first");
     const manifest = "---\nname: first\ndescription: First skill\n---\n";
     write(join(shared, "SKILL.md"), manifest);
+    for (let index = 0; index < 1000; index++) write(join(shared, "assets", `${index}.txt`), String(index));
     expect((await sync(value, "apply")).outcome).toMatchObject({ outcome: "Converged" });
     expect(readFileSync(join(value.home, ".gemini", "config", "skills", "first", "SKILL.md"), "utf8")).toBe(manifest);
+    expect(readFileSync(join(value.folder, "skills", "first", "assets", "999.txt"), "utf8")).toBe("999");
     rmSync(shared, { recursive: true });
     expect((await sync(value, "apply")).outcome).toMatchObject({ outcome: "Converged" });
     expect(readFileSync(join(shared, "SKILL.md"), "utf8")).toBe(manifest);
+    expect(readdirSync(join(shared, "assets"))).toHaveLength(1000);
   });
 
   it("writes no shared skills when no harness that reads them gets skills", async () => {

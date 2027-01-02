@@ -767,12 +767,13 @@ describe("authenticated content-addressed transport", () => {
     expect(answer(120_000)).toBe(120_000);
   });
 
-  it("upgrades the previous enrollment's bundle default and respects other saved limits", () => {
+  it("upgrades both earlier bundle defaults and respects other saved limits", () => {
     const mib = 1024 * 1024;
-    expect(sourceBundleLimit(64 * mib)).toBe(128 * mib);
-    expect(sourceBundleLimit(defaultScheduledInvocation.maximumBundleBytes)).toBe(128 * mib);
+    expect(sourceBundleLimit(64 * mib)).toBe(256 * mib);
+    expect(sourceBundleLimit(128 * mib)).toBe(256 * mib);
+    expect(defaultScheduledInvocation.maximumBundleBytes).toBe(256 * mib);
     expect(sourceBundleLimit(32 * mib)).toBe(32 * mib);
-    expect(sourceBundleLimit(256 * mib)).toBe(256 * mib);
+    expect(sourceBundleLimit(192 * mib)).toBe(192 * mib);
   });
 
   it("rejects tampered signatures, oversized metadata, and interrupted requests", async () => {

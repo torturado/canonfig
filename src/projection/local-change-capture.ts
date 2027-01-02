@@ -64,6 +64,7 @@ export interface LocalChangeCapture {
 /** An installer run inside a skill can leave a huge tree there. That is not an edit to keep, so it stays drift. */
 const maximumEditedBytes = 16 * 1024 * 1024;
 const maximumEditedFiles = 1000;
+const maximumSharedSkillFiles = 4096;
 
 const decoder = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
 const encoder = new TextEncoder();
@@ -83,6 +84,7 @@ const instructionsOf = (text: string | undefined): ItemFiles =>
  */
 const readProjectedSkill = async (directory: string, agentBudget?: number): Promise<ItemFiles | undefined> => {
   const paths: Array<string> = [];
+  const fileLimit = agentBudget === undefined ? maximumEditedFiles : maximumSharedSkillFiles;
   const list = async (prefix: string): Promise<void> => {
     for (const entry of await readdir(join(directory, prefix), { withFileTypes: true })) {
       const path = `${prefix}${entry.name}`;
@@ -90,7 +92,7 @@ const readProjectedSkill = async (directory: string, agentBudget?: number): Prom
       if (agentBudget !== undefined && (entry.name === ".git" || entry.name === "node_modules")) throw new Error(`${path} is local`);
       if (isRuntimeArtifact(entry.name, entry.isDirectory() ? "directory" : entry.isFile() ? "regular" : "special")) continue;
       if (entry.isDirectory()) await list(`${path}/`);
-      else if (entry.isFile() && paths.length < maximumEditedFiles) paths.push(path);
+      else if (entry.isFile() && paths.length < fileLimit) paths.push(path);
       else throw new Error(`${path} cannot be stored`);
     }
   };
@@ -101,8 +103,17 @@ const readProjectedSkill = async (directory: string, agentBudget?: number): Prom
     // Checked before any content is read, so a huge skill costs no memory.
     if (statuses.some(status => !status.isFile())) return undefined;
     if (statuses.reduce((total, { size }) => total + size, 0) > (agentBudget ?? maximumEditedBytes)) return undefined;
-    return new Map(await Promise.all(paths.map(async (path, index) =>
-      [path, { content: await readFile(join(directory, path)), executable: (statuses[index]!.mode & 0o100) !== 0 }] as const)));
+    // Keep asset-heavy skills below the open-file limit on laptops and user services.
+    const files = new Map<string, FolderFile>();
+    const batchSize = 64;
+    for (let start = 0; start < paths.length; start += batchSize) {
+      const batch = paths.slice(start, start + batchSize);
+      const contents = await Promise.all(batch.map(path => readFile(join(directory, path))));
+      for (const [index, path] of batch.entries()) {
+        files.set(path, { content: contents[index]!, executable: (statuses[start + index]!.mode & 0o100) !== 0 });
+      }
+    }
+    return files;
   } catch {
     return undefined;
   }
